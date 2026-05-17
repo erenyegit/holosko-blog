@@ -2,7 +2,8 @@
 import PageLayout from "@/layouts/Base.astro";
 
 const meta = {
-	description: "I'm a starter theme for Astro.build",
+	description:
+		"Eren Yegit — engineering writeups on distributed systems, consensus protocols, and the Commonware ecosystem.",
 	title: "About",
 };
 ---
@@ -11,26 +12,55 @@ const meta = {
 	<h1 class="title mb-12">About</h1>
 	<div class="prose prose-sm prose-cactus max-w-none">
 		<p>
-			Hi, I’m a starter Astro. I’m particularly great for getting you started with your own blogging
-			website.
-		</p>
-		<p>Here are my some of my awesome built in features:</p>
-		<ul class="list-inside list-disc" role="list">
-			<li>I'm ultra fast as I'm a static site</li>
-			<li>I'm fully responsive</li>
-			<li>I come with a light and dark mode</li>
-			<li>I'm easy to customise and add additional content</li>
-			<li>I have Tailwind CSS styling</li>
-			<li>Shiki code syntax highlighting</li>
-			<li>Satori for auto generating OG images for blog posts</li>
-		</ul>
-		<p>
-			Clone or fork my <a
+			I’m <strong>Eren Yegit</strong>. I work on distributed systems and cryptography, mostly in
+			Rust. This site is where I post the engineering writeups and small studies I do along the
+			way — usually around the
+			<a
 				class="cactus-link inline-block"
-				href="https://github.com/chrismwilliams/astro-cactus"
+				href="https://github.com/commonwarexyz/monorepo"
 				rel="noreferrer"
-				target="_blank">repo</a
-			> if you like me!
+				target="_blank">Commonware</a
+			>
+			ecosystem.
 		</p>
+
+		<p>What you’ll find here:</p>
+		<ul class="list-inside list-disc" role="list">
+			<li>
+				<strong>Benchmarks &amp; simulations</strong> — running existing tooling against
+				interesting questions and publishing the data
+			</li>
+			<li>
+				<strong>Contribution writeups</strong> — design notes for upstream PRs (with full source on
+				GitHub)
+			</li>
+			<li>
+				<strong>Methodology &amp; reproducibility</strong> — every chart on this site links to the
+				repo that generated it
+			</li>
+		</ul>
+
+		<p>Links:</p>
+		<ul class="list-inside list-disc" role="list">
+			<li>
+				GitHub —
+				<a
+					class="cactus-link inline-block"
+					href="https://github.com/erenyegit"
+					rel="noreferrer"
+					target="_blank">github.com/erenyegit</a
+				>
+			</li>
+			<li>
+				Twitter / X —
+				<a
+					class="cactus-link inline-block"
+					href="https://x.com/holosko_eth"
+					rel="noreferrer me"
+					target="_blank">@holosko_eth</a
+				>
+			</li>
+		</ul>
+
 	</div>
 </PageLayout>

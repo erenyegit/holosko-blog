@@ -1,8 +1,8 @@
 {
-	"name": "astro-cactus",
+	"name": "holosko-blog",
 	"type": "module",
-	"version": "7.1.0",
-	"private": false,
+	"version": "0.1.0",
+	"private": true,
 	"scripts": {
 		"postinstall": "npm rebuild sharp --force",
 		"dev": "astro dev",
