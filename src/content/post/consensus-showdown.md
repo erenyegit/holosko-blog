@@ -13,7 +13,7 @@ I ran HotStuff, Simplex, Minimmit, and Kudzu on the same realistic deployment to
 | Algorithm | 1 region | 2 region | 3 region | 5 region | 10 region (alto) | Rounds |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | **Kudzu** | **5 ms** | **53 ms** | **83 ms** | **152 ms** | **179 ms** | **2** |
-| Minimmit | 7 ms | 56 ms | 152 ms | 209 ms | 209 ms | 3 |
+| Minimmit | 7 ms | 56 ms | 152 ms | 209 ms | 209 ms | 2 |
 | Simplex | 9 ms | 86 ms | 248 ms | 247 ms | 289 ms | 3 |
 | HotStuff | 19 ms | 156 ms | 412 ms | 435 ms | 483 ms | 5 |
 
@@ -58,13 +58,15 @@ Averaged across all five topologies:
 | Algorithm | Mean finality | Round count |
 | --- | ---: | ---: |
 | Kudzu | **94 ms** | **2** |
-| Minimmit | 127 ms | 3 |
+| Minimmit | 127 ms | 2 |
 | Simplex | 176 ms | 3 |
 | HotStuff | 301 ms | 5 |
 
-The ordering is almost a perfect function of round count. HotStuff's five-step pipeline (PREPARE → VOTE → PRECOMMIT → COMMIT → DECIDE) eats two extra cross-WAN round-trips compared to Simplex/Minimmit, and three more than Kudzu's two-step pipeline. Once you're paying ~150 ms per round-trip through Tokyo and São Paulo, the round count is a multiplier on the WAN budget.
+Phase count is the dominant signal. HotStuff's five-step pipeline (PREPARE → VOTE → PRECOMMIT → COMMIT → DECIDE) eats two extra cross-WAN round-trips over Simplex, and three more than the two-phase protocols (Minimmit and Kudzu). Once you're paying ~150 ms per round-trip through Tokyo and São Paulo, every extra phase is a fixed multiplier on the WAN budget.
 
-What's interesting is that **Minimmit beats Simplex even though they're both three-round protocols**. The estimator output makes the cause visible — Minimmit's third round is gated on a lower threshold (acknowledgements arrive sooner). The framing of Minimmit as "Simplex with the slow round pulled out" looks empirically correct.
+It isn't the whole story though: **Kudzu and Minimmit are both two-phase but Kudzu still leads by ~30 ms on average** (and by ~70 ms at the 3-region step). Whatever Kudzu does with its threshold rules and message structure is enough to widen the gap inside the same phase budget. That's worth a separate writeup — for now I'll just say "round count puts you in a bucket; the design inside the bucket still matters."
+
+(Earlier versions of this post listed Minimmit as 3-round — that was a counting bug in my parser, which was counting `wait`/`collect` stages from the `.lazy` file instead of protocol phases. Thanks to Patrick for the catch.)
 
 ### 2. Kudzu wins everywhere
 
