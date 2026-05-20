@@ -1,10 +1,14 @@
 ---
 title: "The Consensus Showdown — 4 BFT Protocols on AWS"
-description: "I ran HotStuff, Simplex, Minimmit, and Kudzu through 20 deterministic simulations across 1- to 10-region AWS deployments using commonware-estimator. Kudzu's 2-round protocol won every cell of the matrix."
+description: "I ran HotStuff, Simplex, Minimmit, and Kudzu through 20 deterministic simulations across 1- to 10-region AWS deployments using commonware-estimator — and learned why block finality is the wrong lens for comparing the two-round protocols."
 publishDate: "16 May 2026"
 tags: ["consensus", "byzantine-fault-tolerance", "rust", "distributed-systems", "commonware", "benchmarks"]
 pinned: true
 ---
+
+:::note[Scope]
+This study measures **block finality** — the time until a proposed block is final. That's the right metric for comparing two-round protocols against five-round ones, but it's the wrong lens for separating the two-round protocols from each other: Minimmit and Kudzu have close finality, and Minimmit's real edge is shorter views and lower _transaction latency_, which this setup doesn't measure. Without bandwidth + erasure coding, the matrix mostly just confirms "fewer rounds win." For an equal-footing comparison that folds in those axes, see the simulations at the end of the [Minimmit paper](https://arxiv.org/abs/2508.10862). A follow-up covering them is in progress. (h/t Patrick O'Grady for sharpening this.)
+:::
 
 ## TL;DR
 
@@ -17,8 +21,8 @@ I ran HotStuff, Simplex, Minimmit, and Kudzu on the same realistic deployment to
 | Simplex | 9 ms | 86 ms | 248 ms | 247 ms | 289 ms | 3 |
 | HotStuff | 19 ms | 156 ms | 412 ms | 435 ms | 483 ms | 5 |
 
-- **Kudzu wins on every topology** — by 23% to 46% over Minimmit, and 2.7× over HotStuff at production-like scale (10 regions).
-- **Round count dominates** when message sizes are small. Each extra cross-WAN round costs ≈ a max-region-latency hop.
+- **Phase count puts you in a tier.** The two-round protocols (Kudzu, Minimmit) lead, Simplex (3) sits in the middle, HotStuff (5) trails — 2.7× behind Kudzu at production-like scale. With tiny messages this is mostly mechanical: fewer cross-WAN rounds, lower finality.
+- **The Kudzu/Minimmit gap here is _not_ a real ranking.** My setup measures block finality with default-size messages — finality between the two two-round protocols should be close, and Minimmit's actual edge (shorter views → lower transaction latency) isn't captured at all. See the Scope note above.
 - **3 regions is where geography really hurts** — finality jumps 2-3× compared to the 2-region baseline because the slowest validator-to-quorum edge now spans Pacific or Atlantic distances.
 
 ![Block finality vs geographic distribution](/blog-images/consensus-showdown/finality_by_region.png)
@@ -49,7 +53,7 @@ For each cell I record the **block finality time** — the latency of the last `
 
 ## Findings
 
-### 1. Round count is destiny
+### 1. Phase count sets the tier (but not the ranking)
 
 ![Mean block finality per algorithm](/blog-images/consensus-showdown/rounds_vs_finality.png)
 
@@ -62,19 +66,17 @@ Averaged across all five topologies:
 | Simplex | 176 ms | 3 |
 | HotStuff | 301 ms | 5 |
 
-Phase count is the dominant signal. HotStuff's five-step pipeline (PREPARE → VOTE → PRECOMMIT → COMMIT → DECIDE) eats two extra cross-WAN round-trips over Simplex, and three more than the two-phase protocols (Minimmit and Kudzu). Once you're paying ~150 ms per round-trip through Tokyo and São Paulo, every extra phase is a fixed multiplier on the WAN budget.
+Phase count is the dominant signal. As modeled in the shipped `.lazy` files, HotStuff runs the most `wait`/`collect` rounds, Simplex sits in the middle at three, and Minimmit and Kudzu finalize in two. Each extra cross-WAN round adds roughly one max-region-latency hop — so once you're paying ~150 ms per round-trip through Tokyo and São Paulo, the round count acts as a fixed multiplier on the WAN budget. (The exact phase structure of each protocol is best read from the source; here I'm only counting the rounds the estimator actually plays out.)
 
-It isn't the whole story though: **Kudzu and Minimmit are both two-phase but Kudzu still leads by ~30 ms on average** (and by ~70 ms at the 3-region step). Whatever Kudzu does with its threshold rules and message structure is enough to widen the gap inside the same phase budget. That's worth a separate writeup — for now I'll just say "round count puts you in a bucket; the design inside the bucket still matters."
+It isn't the whole story though: **Kudzu and Minimmit are both two-phase but Kudzu still posts ~30 ms lower mean finality** (and ~70 ms lower at the 3-region step). That gap lives inside the same phase budget, so it comes down to threshold rules and message structure — and, again, finality isn't the axis Minimmit was tuned for. Round count puts you in a bucket; the design inside the bucket still matters.
 
-(Earlier versions of this post listed Minimmit as 3-round — that was a counting bug in my parser, which was counting `wait`/`collect` stages from the `.lazy` file instead of protocol phases. Thanks to Patrick for the catch.)
-
-### 2. Kudzu wins everywhere
+### 2. Kudzu posts the lowest finality in every cell — but read the caveat
 
 ![Block finality across algorithms and deployments](/blog-images/consensus-showdown/finality_grouped_bars.png)
 
-Kudzu isn't just the cheapest on average — it's the cheapest in **every individual cell** of the matrix. The gap widens with geography:
+In raw block-finality terms, Kudzu comes out lowest in **every individual cell** of the matrix:
 
-| Topology | Kudzu | Best non-Kudzu | Advantage |
+| Topology | Kudzu | Best non-Kudzu | Difference |
 | --- | ---: | ---: | ---: |
 | 1 region | 5 ms | 7 ms (Minimmit) | 25% |
 | 2 region | 53 ms | 56 ms (Minimmit) | 5% |
@@ -82,7 +84,7 @@ Kudzu isn't just the cheapest on average — it's the cheapest in **every indivi
 | 5 region | 152 ms | 209 ms (Minimmit) | 27% |
 | 10 region | 179 ms | 209 ms (Minimmit) | 14% |
 
-That 46% lead at 3 regions is the biggest gap in the dataset. Inside a single region, all algorithms are bottlenecked by the same ~1 ms intra-DC RTT. Once the network spans continents, every saved round-trip is worth tens of milliseconds — and Kudzu saves one.
+**The caveat that matters:** this isn't an equal-footing comparison, and finality isn't the metric Minimmit was built to win. I ran `kudzu_small_block.lazy` against the default `minimmit.lazy` — different message/coding assumptions baked in — and measured only block finality. As Patrick notes, the two should be very close on finality once you compare them fairly; Minimmit's real advantage is shorter views and lower _transaction latency_, which my setup never touches. The 3-region "46%" is the kind of number that looks decisive but mostly reflects the specific `.lazy` configs I happened to pick. Treat this row as "Kudzu's honest-path finality is competitive," not "Kudzu beats Minimmit."
 
 ### 3. Geographic distribution has a knee at 3 regions
 
@@ -120,8 +122,10 @@ open plots/    # macOS; use xdg-open on Linux
 
 ## Notes & limitations
 
-- **The estimator is event-driven, not a real network.** It models region-to-region latency from cloudping.co and (optionally) bandwidth caps, but doesn't simulate TCP slow-start, packet loss, OS scheduling jitter, or signature verification CPU cost. Real numbers will be worse — by how much depends on your message sizes and crypto setup. Treat these as a _floor_ on finality time.
-- **Block size and erasure coding are out of scope here.** I ran the default (4-byte payload) variants of each `.lazy` file. The `*_large_block.lazy` and `*_large_block_coding_50.lazy` files are next on the list — bandwidth becomes the bottleneck above some block size, and finding that knee is a separate study.
+- **Finality is not the same as transaction latency.** This is the big one (h/t Patrick). I measured block finality — how long until a proposed block is final. Minimmit was optimized for shorter _views_, which lowers the time a transaction waits before it's even proposed. Two protocols can have near-identical finality and very different transaction latency. My charts only show the first axis, so they undersell what Minimmit was actually designed to do. The simulations at the end of the [Minimmit paper](https://arxiv.org/abs/2508.10862) compare Kudzu and Minimmit on equal footing across all of these axes.
+- **Block size and erasure coding are out of scope here — and that's a bigger deal than it sounds.** I ran the default-payload variants, so the matrix mostly measures "fewer rounds win." The interesting Kudzu vs. Minimmit comparison only shows up once bandwidth and coding are in play (the `*_large_block.lazy` and `*_large_block_coding_50.lazy` files). That's the follow-up.
+- **The cells aren't strictly equal-footing.** Kudzu only ships a `kudzu_small_block.lazy` without bandwidth limits, so I compared it against the default `minimmit.lazy`. Different assumptions; don't read the per-cell deltas as a clean ranking.
+- **The estimator is event-driven, not a real network.** It models region-to-region latency from cloudping.co and (optionally) bandwidth caps, but doesn't simulate TCP slow-start, packet loss, OS scheduling jitter, or signature verification CPU cost. Treat these as a _floor_ on finality time.
 - **Adversarial conditions are out of scope here.** The matrix uses the honest-fast-path `.lazy` files. The estimator ships `stall.lazy` and `simplex_with_delay.lazy` for stress scenarios; those produce a different kind of plot ("how far can you push a quorum before liveness breaks") and will get their own writeup.
 
 ## Acknowledgements
